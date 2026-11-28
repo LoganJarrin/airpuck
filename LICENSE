@@ -1,0 +1,19 @@
+AirPuck is released under three licences, one for each kind of material.
+
+  Hardware   hw/, hw-kicad10/, mech/, mfg/          CERN-OHL-S-2.0   LICENSES/CERN-OHL-S-2.0.txt
+  Software   fw/, tools/, hw/gen/                   MIT              LICENSES/MIT.txt
+  Documents  docs/, README.md and other .md files   CC-BY-4.0        LICENSES/CC-BY-4.0.txt
+
+Exceptions:
+
+  hw/lib/    Symbols, footprints and 3D models copied from the KiCad libraries are CC-BY-SA-4.0
+             with the KiCad library exception (see hw/lib/README.md). The custom symbols and the
+             generated 3D models in hw/lib/ fall under the hardware licence.
+  fw/components/airpuck_core/src/fonts.c
+             Bitmaps generated from the Aileron typeface (dot-colon), which is public domain (CC0).
+
+Hardware licence in short: you may build, sell and modify AirPuck. If you distribute a modified
+design or products made from one, you must publish the modified design files under the same
+licence. See the licence text for the exact terms.
+
+Copyright (c) 2026 The AirPuck contributors

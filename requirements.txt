@@ -1,0 +1,9 @@
+# Python tools for the hardware and enclosure scripts (Python 3.12 or newer).
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+kicode==10.99.0.dev20261106    # headless kicad-cli + KiCad IPC API client (the design was made with this build)
+manifold3d==3.5.4              # enclosure solid modelling
+numpy==2.5.4
+pillow==13.0.0
+pypdf==7.0.0
+pypdfium2==5.15.2              # reading the datasheets and rendering the schematic for the viewer
+cryptography==50.0.2           # some datasheet PDFs are encrypted

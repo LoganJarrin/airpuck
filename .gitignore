@@ -1,0 +1,23 @@
+# local tool installs (see README: all can be re-created)
+.venv/
+.kicode/
+tools/router/
+tools/esp/
+# build products
+fw/build/
+fw/sdkconfig
+fw/test/host/build/
+hw/out/route/
+__pycache__/
+*.kicad_prl
+.ruff_cache/
+# generated or bulky intermediate files (all re-created by the scripts)
+hw/out/
+fw/sdkconfig.old
+fw/test/host/build/
+mech/out/preview_*.png
+# third-party material that is not ours to redistribute
+ref/datasheets/
+# macOS
+.DS_Store
+mfg/gerbers/

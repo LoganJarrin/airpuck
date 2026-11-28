@@ -1,0 +1,70 @@
+menu "AirPuck"
+
+    config AIRPUCK_CYCLE_SECONDS
+        int "Measurement interval (s)"
+        range 60 3600
+        default 300
+        help
+            CO2, temperature, humidity and pressure are measured every cycle, on battery and on
+            USB alike. The SCD41 self-calibration periods are derived from this value.
+
+    config AIRPUCK_PM_WARMUP_SECONDS
+        int "PM sensor run time before sampling (s)"
+        range 8 60
+        default 12
+        help
+            Time from fan start to the first sample that is used. Sensirion recommends 8 s for
+            typical indoor concentrations and up to 30 s for very clean air.
+
+    config AIRPUCK_BLE_WINDOW_MS
+        int "BLE advertising time per cycle after the display update (ms)"
+        range 0 10000
+        default 1500
+
+    config AIRPUCK_TEMP_OFFSET_CENTI
+        int "Temperature trim (0.01 degC, subtracted)"
+        range -300 300
+        default 0
+        help
+            Fine trim applied after the automatic heat-flow correction (which uses the reference
+            thermometer at the root of the sensor arm). Leave at 0 unless a comparison with a
+            trusted thermometer shows a steady difference.
+
+    config AIRPUCK_FRESH_AIR_PPM
+        int "Outdoor CO2 level used as the calibration reference (ppm)"
+        range 380 600
+        default 425
+        help
+            Fresh-air reference for the CO2 sensor's self-calibration and for the manual
+            outdoor calibration. Global background CO2 was about 425 ppm in 2025 and rises by
+            roughly 2.5 ppm a year.
+
+    config AIRPUCK_STAY_AWAKE_ON_USB
+        bool "Stay awake on USB power (development only)"
+        default n
+        help
+            Keeps the processor running between cycles while USB power is present, so the
+            serial console stays connected. It also keeps warming the board, which the
+            temperature correction has to remove; leave off in normal use.
+
+    config AIRPUCK_EPD_ROTATION
+        int "Display rotation (0, 90, 180 or 270 degrees)"
+        range 0 270
+        default 0
+
+    config AIRPUCK_MQTT_URI
+        string "Default MQTT broker URI"
+        default ""
+        help
+            For example mqtt://user:password@192.168.1.10:1883. Leave empty to set it during
+            BLE provisioning (custom endpoint "mqtt") instead.
+
+    config AIRPUCK_PROV_POP
+        string "Fixed provisioning PIN (proof of possession); empty = random per device"
+        default ""
+        help
+            Leave empty: each device makes up its own 8-digit PIN on first use, keeps it, and
+            shows it on the Wi-Fi setup screen. A fixed PIN is the same on every device built
+            from this firmware, so anyone who knows it can configure a device in setup mode.
+
+endmenu

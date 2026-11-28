@@ -1,0 +1,602 @@
+<title>AirPuck Board Viewer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a square CAD viewport with a control column beside it, part finder below, then picture rows.
+   Chrome is in solder-mask neutrals, controls in copper; the viewport stays dark in both themes. */
+:root {
+  --bg: #edf0ec;
+  --surface: #f9faf8;
+  --fg: #18211c;
+  --muted: #55625a;
+  --line: #cdd5cf;
+  --accent: #8a4e0e;
+  --accent-fg: #fff9ef;
+  --accent-soft: #f0e2cf;
+  --board: #0d1411;
+  --board-fg: #e1e8e3;
+  --board-muted: #97a59d;
+  --board-chip: rgba(13, 20, 17, 0.78);
+  --substrate: #15291f;
+  --mark: #ffd27a;
+  --hole: #000000;
+  --plate: #f6f6f4;
+  --plate-fg: #18211c;
+  --plate-line: #9aa39d;
+  --plate-button: #ffffff;
+  --scrim: rgba(8, 12, 10, 0.72);
+  --l-fcu: #c83434;
+  --l-in1: #7fc87f;
+  --l-in2: #ce7d2c;
+  --l-bcu: #4d7fc4;
+  --l-silk: #f2eda1;
+  --l-fab: #b4b8b5;
+  --l-edge: #d0d2cd;
+  --sch-filter: none;
+  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121816; --surface: #19211e; --fg: #e3e9e4; --muted: #9ba8a0; --line: #2d3934;
+    --accent: #e6a85f; --accent-fg: #1f1404; --accent-soft: #382b1a;
+    --board: #0a0f0d; --sch-filter: invert(0.9) hue-rotate(180deg);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121816; --surface: #19211e; --fg: #e3e9e4; --muted: #9ba8a0; --line: #2d3934;
+  --accent: #e6a85f; --accent-fg: #1f1404; --accent-soft: #382b1a;
+  --board: #0a0f0d; --sch-filter: invert(0.9) hue-rotate(180deg);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 0.9375rem/1.55 var(--font-body);
+}
+img { max-width: 100%; }
+.page {
+  max-width: 62rem;
+  margin-inline: auto;
+  padding-block: 2rem 3.5rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.7rem, 1.3rem + 1.6vw, 2.3rem); font-weight: 600; line-height: 1.12; letter-spacing: -0.01em; }
+h2 { font-size: 1.2rem; font-weight: 600; line-height: 1.25; }
+h3 { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-family: var(--font-body); }
+p { margin: 0; }
+.eyebrow { font: 500 0.78rem/1.4 var(--font-data); color: var(--accent); letter-spacing: 0.02em; }
+.lede { max-width: 62ch; color: var(--muted); }
+.masthead { display: flex; flex-direction: column; gap: 0.6rem; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.section-head { display: flex; flex-direction: column; gap: 0.3rem; }
+.section-head p { max-width: 65ch; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- viewer -------------------------------------------------------------------- */
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 16.5rem; gap: 1.25rem; align-items: start; }
+.stage {
+  position: relative;
+  aspect-ratio: 1;
+  max-width: 100%;
+  background: var(--board);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  color: var(--board-fg);
+}
+#board { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; isolation: isolate; user-select: none; -webkit-user-select: none; }
+#board.dragging { cursor: grabbing; }
+.stage[data-zoomed="true"] #board { touch-action: none; }
+.substrate { fill: var(--substrate); }
+.layer.off { display: none; }
+.layer.copper { mix-blend-mode: screen; }
+.tag { fill: var(--board-fg); stroke: var(--board); paint-order: stroke; stroke-linejoin: round; font-family: var(--font-body); font-weight: 500; pointer-events: none; }
+.tag.picked { fill: var(--mark); }
+.dot { fill: var(--board-fg); stroke: var(--board); pointer-events: none; }
+.dot.picked { fill: var(--mark); }
+.pin1 { fill: none; stroke: var(--mark); pointer-events: none; }
+.ring { fill: none; stroke: var(--mark); pointer-events: none; transform-box: fill-box; transform-origin: center; animation: ring 1.6s ease-out 2; }
+@keyframes ring { from { transform: scale(1.5); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+
+.hud { position: absolute; font: 400 0.72rem/1.3 var(--font-data); color: var(--board-fg); pointer-events: none; }
+.hud-side { top: 0.6rem; left: 0.6rem; max-width: calc(100% - 8.4rem); display: flex; flex-direction: column; gap: 0.1rem; background: var(--board-chip); padding: 0.3rem 0.5rem; border-radius: 6px; }
+.hud-side strong { font: 600 0.9rem/1.25 var(--font-display); }
+.hud-side span { color: var(--board-muted); }
+.hud-scale { left: 0.6rem; bottom: 0.6rem; display: flex; flex-direction: column; gap: 0.25rem; background: var(--board-chip); padding: 0.25rem 0.45rem 0.35rem; border-radius: 6px; }
+.hud-scale i { display: block; height: 5px; border: 1px solid var(--board-fg); border-top: 0; }
+.hud-coord { right: 0.75rem; bottom: 0.7rem; background: var(--board-chip); padding: 0.15rem 0.4rem; border-radius: 4px; font-variant-numeric: tabular-nums; white-space: pre; }
+.zoom { position: absolute; top: 0.6rem; right: 0.6rem; display: flex; gap: 0.3rem; }
+.zoom button {
+  min-width: 1.9rem; height: 1.9rem; padding: 0 0.5rem;
+  border: 1px solid var(--board-muted); border-radius: 6px;
+  background: var(--board-chip); color: var(--board-fg);
+  font: 500 0.82rem/1 var(--font-data); cursor: pointer;
+}
+.zoom button:hover { border-color: var(--board-fg); }
+.zoom button:focus-visible { outline-color: var(--mark); }
+.hint { font-size: 0.8rem; color: var(--muted); }
+.stage-col { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+
+.panel { display: flex; flex-direction: column; gap: 1.4rem; min-width: 0; }
+.group { display: flex; flex-direction: column; gap: 0.55rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.group legend { padding: 0; margin-bottom: 0.55rem; font: 600 0.74rem/1.4 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.sides { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.sides label { position: relative; display: block; text-align: center; padding: 0.5rem 0.4rem; font-weight: 500; font-size: 0.86rem; cursor: pointer; }
+.sides input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.sides label:has(input:checked) { background: var(--accent); color: var(--accent-fg); }
+.sides label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -4px; }
+.side-note { font-size: 0.8rem; color: var(--muted); }
+.check { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0.5rem; font-size: 0.88rem; cursor: pointer; }
+.check input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
+.swatch { width: 0.85rem; height: 0.85rem; border-radius: 3px; border: 1px solid var(--line); }
+.swatch.none { background: var(--mark); border-radius: 50%; }
+.swatch.ring-mark { background: transparent; border: 2px solid var(--accent); border-radius: 50%; }
+
+.finder { display: flex; flex-direction: column; gap: 0.9rem; }
+.finder-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.75rem; align-items: baseline; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip {
+  display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.05rem;
+  padding: 0.35rem 0.65rem; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface); color: var(--fg); font: 500 0.84rem/1.3 var(--font-body);
+  cursor: pointer; text-align: left;
+}
+.chip small { font: 400 0.7rem/1.3 var(--font-data); color: var(--muted); }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+/* ---- pictures ------------------------------------------------------------------ */
+.plates { display: grid; gap: 1rem; }
+.plates.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plates.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+figcaption { font-size: 0.82rem; color: var(--muted); }
+figcaption b { color: var(--fg); font-weight: 600; }
+.plate {
+  display: block; width: 100%; aspect-ratio: 1; padding: 0.5rem;
+  background: var(--plate); border: 1px solid var(--line); border-radius: 8px;
+  cursor: zoom-in;
+}
+.plate img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.scroller { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--plate); }
+.scroller.screens img { display: block; width: 100%; min-width: 40rem; max-width: none; padding: 0.75rem; }
+.scroller.schematic { max-height: 36rem; background: var(--surface); }
+.scroller.schematic img { display: block; width: 118rem; max-width: none; filter: var(--sch-filter); }
+
+.files { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0.55rem 1.25rem; margin: 0; }
+.files dt { font: 400 0.8rem/1.5 var(--font-data); overflow-wrap: anywhere; }
+.files dd { margin: 0; color: var(--muted); font-size: 0.88rem; }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem; background: var(--plate); max-width: min(96vw, 70rem); max-height: 94vh; }
+dialog::backdrop { background: var(--scrim); }
+dialog img { display: block; max-width: 100%; max-height: calc(94vh - 4.5rem); margin-inline: auto; }
+.dialog-bar { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
+.dialog-bar button { border: 1px solid var(--plate-line); border-radius: 6px; background: var(--plate-button); color: var(--plate-fg); font: 500 0.82rem/1 var(--font-body); padding: 0.45rem 0.7rem; cursor: pointer; }
+
+@media (max-width: 52rem) {
+  .viewer { grid-template-columns: minmax(0, 1fr); }
+  .panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+  .plates.three { grid-template-columns: minmax(0, 1fr); }
+  .plates.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finder-row, .files { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+  .files dd { margin-bottom: 0.5rem; }
+}
+@media (max-width: 30rem) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+  .hud-side span { display: none; }
+}
+</style>
+
+<div class="page">
+  <header class="masthead">
+    <p class="eyebrow">AirPuck {{REVISION}} · Ø70 mm · 4 copper layers · {{PART_COUNT}} placed parts</p>
+    <h1>Board viewer</h1>
+    <p class="lede">This is the circuit board as it goes to the factory, drawn from the same file the order package was made from. Switch sides, turn layers on and off, and zoom in on any part.</p>
+  </header>
+
+  <section aria-label="Interactive board">
+    <div class="viewer">
+      <div class="stage-col">
+        <div class="stage" id="stage" data-zoomed="false">
+          <svg id="board" viewBox="61 61 78 78" tabindex="0" role="img" aria-label="AirPuck circuit board. Use the arrow keys to move and plus or minus to zoom.">
+            <g id="flip">
+              {{SUBSTRATE}}
+              {{LAYER_GROUPS}}
+            </g>
+            <g id="overlay"></g>
+          </svg>
+          <div class="hud hud-side"><strong id="side-title">Component side</strong><span id="side-sub">Underside of the puck. USB port at the top.</span></div>
+          <div class="zoom">
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-fit">Fit</button>
+          </div>
+          <div class="hud hud-scale"><span id="scale-label">10 mm</span><i id="scale-bar"></i></div>
+          <div class="hud hud-coord" id="coord">Ø 70 mm</div>
+        </div>
+        <p class="hint">Drag to move. Pinch, double-click, or hold ⌘ / Ctrl and scroll to zoom. The readout in the corner is the distance from the board centre.</p>
+      </div>
+
+      <div class="panel">
+        <fieldset class="group">
+          <legend>Side</legend>
+          <div class="sides">
+            <label><input type="radio" name="side" id="side-component" value="component" checked>Components</label>
+            <label><input type="radio" name="side" id="side-display" value="display">Display</label>
+          </div>
+          <p class="side-note" id="side-note">Sensors, radio, charger and connectors. This face points down, towards the battery.</p>
+        </fieldset>
+        <fieldset class="group">
+          <legend>Layers</legend>
+          {{LAYER_TOGGLES}}
+          <label class="check"><input type="checkbox" id="show-names" checked><span class="swatch none"></span><span>Part names</span></label>
+          <label class="check"><input type="checkbox" id="show-pins"><span class="swatch ring-mark"></span><span>Pin 1 and cathode marks</span></label>
+          <p class="side-note">The rings sit on pin 1 of each chip and connector and on the cathode end of each diode. Use them to check the factory's placement preview before you pay.</p>
+        </fieldset>
+      </div>
+    </div>
+
+    <div class="finder">
+      <div class="finder-row"><h3>Find on the component side</h3><div class="chips" id="chips-component"></div></div>
+      <div class="finder-row"><h3>Find on the display side</h3><div class="chips" id="chips-display"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Rendered board</h2>
+      <p>Computer renders of the assembled board. Select a picture to enlarge it.</p>
+    </div>
+    <div class="plates three">
+      <figure><button type="button" class="plate"><img src="{{IMG_BOARD_3D}}" alt="Angled render of the assembled board, component side"></button><figcaption><b>Component side, angled.</b> Radio module on the right, USB-C at the back.</figcaption></figure>
+      <figure><button type="button" class="plate"><img src="{{IMG_BOARD_TOP}}" alt="Straight-on render of the component side"></button><figcaption><b>Component side.</b> Everything the factory solders except the three buttons.</figcaption></figure>
+      <figure><button type="button" class="plate"><img src="{{IMG_BOARD_BOTTOM}}" alt="Straight-on render of the display side"></button><figcaption><b>Display side.</b> Buttons, test pads and the printed outline for the glass.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>In the enclosure</h2>
+      <p>The printed case is Ø76 × 30 mm in three parts: base, battery tray and lid.</p>
+    </div>
+    <div class="plates four">
+      <figure><button type="button" class="plate"><img src="{{IMG_ENC_FRONT}}" alt="Enclosure from the front with the display window"></button><figcaption><b>Front.</b> Display window and button.</figcaption></figure>
+      <figure><button type="button" class="plate"><img src="{{IMG_ENC_BACK}}" alt="Enclosure from the back with the USB-C opening"></button><figcaption><b>Back.</b> USB-C opening and vents.</figcaption></figure>
+      <figure><button type="button" class="plate"><img src="{{IMG_ENC_SECTION}}" alt="Cross-section through the enclosure"></button><figcaption><b>Section.</b> Board on top, battery and PM sensor below.</figcaption></figure>
+      <figure><button type="button" class="plate"><img src="{{IMG_ENC_OPEN}}" alt="Enclosure with the lid removed"></button><figcaption><b>Lid off.</b> How the board sits on its ledge.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>What the display shows</h2>
+      <p>The firmware's screen layouts at the panel's real 200 × 200 pixels, drawn by the same code that runs on the device.</p>
+    </div>
+    <div class="scroller screens"><img src="{{IMG_SCREENS}}" alt="The e-paper screen layouts side by side"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Schematic</h2>
+      <p>The full circuit on one sheet. Scroll inside the frame to move around it.</p>
+    </div>
+    <div class="scroller schematic" tabindex="0" aria-label="Schematic, scrollable"><img src="{{IMG_SCHEMATIC}}" alt="AirPuck schematic sheet"></div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>The same design as files on your Mac</h2>
+      <p>Everything here is in the <code>airpuck</code> folder. Press Space on a file in Finder to preview it.</p>
+    </div>
+    <dl class="files">
+      <dt>docs/board-viewer.html</dt><dd>This page, for use without a connection.</dd>
+      <dt>docs/images/</dt><dd>The board and enclosure pictures.</dd>
+      <dt>mfg/airpuck-revA-schematic.pdf</dt><dd>The schematic at full resolution.</dd>
+      <dt>mfg/airpuck-revA-assembly-*.pdf</dt><dd>Outline drawings of each side with every part reference.</dd>
+      <dt>mech/out/*.stl</dt><dd>The three enclosure parts. Quick Look turns them in 3D.</dd>
+      <dt>mfg/airpuck-revA-gerbers.zip</dt><dd>What the factory builds from. JLCPCB shows its own preview of both sides when you upload it.</dd>
+      <dt>hw-kicad10/</dt><dd>The project for the KiCad app, if you ever install it.</dd>
+    </dl>
+  </section>
+</div>
+
+<dialog id="lightbox" aria-label="Enlarged picture">
+  <div class="dialog-bar"><button type="button" id="lightbox-close">Close</button></div>
+  <img id="lightbox-img" src="" alt="">
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const FEATURES = {{FEATURES_JSON}};
+  const MARKS = {{MARKS_JSON}};                          // pin 1 or cathode pad of each polarised part, sheet mm
+  const CENTRE = 100;                                   // board centre on the KiCad sheet, mm
+  const BASE = Object.freeze({ x: 61, y: 61, w: 78 });  // viewBox that fits the whole board
+  const MIN_W = 5;
+  const NS = "http://www.w3.org/2000/svg";
+  const COPPER = ["fcu", "in1", "in2", "bcu"];
+  const SIDES = {
+    component: {
+      title: "Component side",
+      sub: "Underside of the puck. USB port at the top.",
+      note: "Sensors, radio, charger and connectors. This face points down, towards the battery.",
+      order: ["bcu", "bsilk", "bfab", "in2", "in1", "fcu", "fsilk", "ffab", "edge"],
+      show: ["fcu", "fsilk", "ffab", "edge"],
+    },
+    display: {
+      title: "Display side",
+      sub: "Top face, under the lid. USB port at the top.",
+      note: "The e-paper glass lies on this face. Only the three buttons are soldered here.",
+      order: ["fcu", "fsilk", "ffab", "in1", "in2", "bcu", "bsilk", "bfab", "edge"],
+      show: ["bcu", "bsilk", "bfab", "edge"],
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const svg = $("board"), flip = $("flip"), overlay = $("overlay"), stage = $("stage");
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const signed = (v) => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(1).padStart(4, " ");
+
+  let state = { side: "component", view: BASE, picked: null, names: true, pins: false };
+
+  const fitView = (view) => {
+    const w = clamp(view.w, MIN_W, BASE.w);
+    return {
+      w,
+      x: clamp(view.x, BASE.x, BASE.x + BASE.w - w),
+      y: clamp(view.y, BASE.y, BASE.y + BASE.w - w),
+    };
+  };
+  const mmPerPx = (view = state.view) => view.w / (svg.getBoundingClientRect().width || 1);
+  const toSheet = (f) => ({ x: state.side === "component" ? CENTRE - f.x : CENTRE + f.x, y: CENTRE - f.y });
+
+  function el(name, attrs, text) {
+    const node = document.createElementNS(NS, name);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function drawOverlay() {
+    overlay.replaceChildren();
+    const unit = mmPerPx();
+    const size = 12.5 * unit;
+    if (state.pins) {
+      MARKS.filter((m) => m.side === state.side).forEach((m) => {
+        const x = state.side === "component" ? m.x : 2 * CENTRE - m.x;
+        overlay.append(el("circle", { class: "pin1", cx: x, cy: m.y, r: Math.max(0.6, 4.5 * unit), "stroke-width": Math.max(0.14, 1.8 * unit) }));
+      });
+    }
+    FEATURES.filter((f) => f.side === state.side).forEach((f) => {
+      const picked = f.id === state.picked;
+      if (!state.names && !picked) return;
+      const p = toSheet(f);
+      const gap = f.anchor === "c" ? 0 : Math.min(f.r, 3.2) + 5 * unit;
+      const offset = { t: [0, -gap], b: [0, gap + size * 0.8], l: [-gap, size * 0.35], r: [gap, size * 0.35], c: [0, size * 0.35] }[f.anchor];
+      const anchor = { l: "end", r: "start" }[f.anchor] || "middle";
+      if (picked) overlay.append(el("circle", { class: "ring", cx: p.x, cy: p.y, r: f.r, "stroke-width": 2 * unit }));
+      if (f.anchor !== "c") overlay.append(el("circle", { class: picked ? "dot picked" : "dot", cx: p.x, cy: p.y, r: 2.6 * unit, "stroke-width": unit }));
+      overlay.append(el("text", {
+        class: picked ? "tag picked" : "tag", x: p.x + offset[0], y: p.y + offset[1],
+        "text-anchor": anchor, "font-size": size, "stroke-width": size * 0.3,
+      }, f.name));
+    });
+  }
+
+  function drawScale() {
+    const pxPerMm = 1 / mmPerPx();
+    const mm = [20, 10, 5, 2, 1].find((step) => step * pxPerMm <= 120) || 1;
+    $("scale-bar").style.width = `${Math.round(mm * pxPerMm)}px`;
+    $("scale-label").textContent = `${mm} mm`;
+  }
+
+  function render() {
+    const { view, side } = state;
+    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.w}`);
+    if (side === "display") flip.setAttribute("transform", `translate(${2 * CENTRE} 0) scale(-1 1)`);
+    else flip.removeAttribute("transform");
+    stage.dataset.zoomed = String(view.w < BASE.w - 0.01);
+    $("side-title").textContent = SIDES[side].title;
+    $("side-sub").textContent = SIDES[side].sub;
+    $("side-note").textContent = SIDES[side].note;
+    $(`side-${side}`).checked = true;
+    document.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip.dataset.id === state.picked)));
+    drawScale();
+    drawOverlay();
+  }
+
+  function showLayers(ids) {
+    document.querySelectorAll("input[data-layer]").forEach((box) => {
+      box.checked = ids.includes(box.dataset.layer);
+      $(`layer-${box.dataset.layer}`).classList.toggle("off", !box.checked);
+    });
+  }
+
+  function arrange(side) {
+    SIDES[side].order.forEach((id) => flip.append($(`layer-${id}`)));     // last drawn = nearest the viewer
+    showLayers(SIDES[side].show);
+  }
+
+  function setSide(side, changes = {}) {
+    if (side !== state.side) arrange(side);
+    state = { ...state, side, ...changes };
+    render();
+  }
+
+  function setView(view) {
+    state = { ...state, view: fitView(view) };
+    render();
+  }
+
+  function zoomAt(factor, sheetX, sheetY) {
+    const { view } = state;
+    const w = clamp(view.w / factor, MIN_W, BASE.w);
+    const k = w / view.w;
+    setView({ w, x: sheetX - (sheetX - view.x) * k, y: sheetY - (sheetY - view.y) * k });
+  }
+  const zoomCentre = (factor) => zoomAt(factor, state.view.x + state.view.w / 2, state.view.y + state.view.w / 2);
+
+  function pointerSheet(event, view = state.view) {
+    const rect = svg.getBoundingClientRect();
+    const unit = view.w / (rect.width || 1);
+    return { x: view.x + (event.clientX - rect.left) * unit, y: view.y + (event.clientY - rect.top) * unit };
+  }
+
+  // ---- setup: layers, chips ---------------------------------------------------------
+  COPPER.forEach((id) => $(`layer-${id}`).classList.add("copper"));
+  document.querySelectorAll("input[data-layer]").forEach((box) => {
+    box.addEventListener("change", () => $(`layer-${box.dataset.layer}`).classList.toggle("off", !box.checked));
+  });
+  $("show-names").addEventListener("change", (event) => { state = { ...state, names: event.target.checked }; render(); });
+  $("show-pins").addEventListener("change", (event) => { state = { ...state, pins: event.target.checked }; render(); });
+  document.querySelectorAll('input[name="side"]').forEach((radio) => {
+    radio.addEventListener("change", () => setSide(radio.value, { picked: null, view: BASE }));
+  });
+
+  FEATURES.forEach((f) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.dataset.id = f.id;
+    chip.setAttribute("aria-pressed", "false");
+    const detail = document.createElement("small");
+    detail.textContent = f.detail;
+    chip.append(f.name, detail);
+    chip.addEventListener("click", () => {
+      if (state.picked === f.id) { state = { ...state, picked: null, view: BASE }; render(); return; }
+      if (f.side !== state.side) arrange(f.side);
+      state = { ...state, side: f.side, picked: f.id };
+      const w = clamp(f.r * 6, 26, BASE.w);
+      const p = toSheet(f);
+      setView({ w, x: p.x - w / 2, y: p.y - w / 2 });
+      stage.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    $(`chips-${f.side}`).append(chip);
+  });
+
+  // ---- zoom and pan ------------------------------------------------------------------
+  const pointers = new Map();
+  $("zoom-in").addEventListener("click", () => zoomCentre(1.6));
+  $("zoom-out").addEventListener("click", () => zoomCentre(1 / 1.6));
+  $("zoom-fit").addEventListener("click", () => { state = { ...state, picked: null }; setView(BASE); });
+
+  svg.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;          // plain scrolling still moves the page
+    event.preventDefault();
+    const p = pointerSheet(event);
+    zoomAt(Math.exp(-event.deltaY * 0.012), p.x, p.y);
+  }, { passive: false });
+
+  let trackpad = null;
+  svg.addEventListener("gesturestart", (event) => {
+    if (pointers.size) return;
+    event.preventDefault();
+    trackpad = { view: state.view, anchor: pointerSheet(event) };
+  });
+  svg.addEventListener("gesturechange", (event) => {
+    if (!trackpad) return;
+    event.preventDefault();
+    const w = clamp(trackpad.view.w / (event.scale || 1), MIN_W, BASE.w);
+    const k = w / trackpad.view.w;
+    setView({ w, x: trackpad.anchor.x - (trackpad.anchor.x - trackpad.view.x) * k, y: trackpad.anchor.y - (trackpad.anchor.y - trackpad.view.y) * k });
+  });
+  svg.addEventListener("gestureend", () => { trackpad = null; });
+
+  svg.addEventListener("dblclick", (event) => {
+    const p = pointerSheet(event);
+    zoomAt(event.shiftKey ? 0.5 : 2, p.x, p.y);
+  });
+
+  svg.addEventListener("keydown", (event) => {
+    const step = state.view.w * 0.12;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[event.key]) {
+      event.preventDefault();
+      setView({ ...state.view, x: state.view.x + moves[event.key][0], y: state.view.y + moves[event.key][1] });
+    } else if (event.key === "+" || event.key === "=") { zoomCentre(1.6);
+    } else if (event.key === "-" || event.key === "_") { zoomCentre(1 / 1.6);
+    } else if (event.key === "0") { setView(BASE); }
+  });
+
+  let gesture = null;
+  function startGesture() {
+    const pts = [...pointers.values()];
+    const rect = svg.getBoundingClientRect();
+    if (pts.length === 1) {
+      gesture = { kind: "pan", view: state.view, x: pts[0].x, y: pts[0].y };
+    } else if (pts.length >= 2) {
+      const mid = { clientX: (pts[0].x + pts[1].x) / 2, clientY: (pts[0].y + pts[1].y) / 2 };
+      gesture = { kind: "pinch", view: state.view, span: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, anchor: pointerSheet(mid), rect };
+    } else {
+      gesture = null;
+    }
+  }
+  svg.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { svg.setPointerCapture(event.pointerId); } catch (error) { /* capture is optional */ }
+    svg.classList.add("dragging");
+    startGesture();
+  });
+  svg.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "touch") {
+      const p = pointerSheet(event);
+      const x = state.side === "component" ? CENTRE - p.x : p.x - CENTRE;
+      $("coord").textContent = `x ${signed(x)}  y ${signed(CENTRE - p.y)} mm`;
+    }
+    if (!pointers.has(event.pointerId) || !gesture) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const pts = [...pointers.values()];
+    if (gesture.kind === "pan") {
+      const unit = mmPerPx(gesture.view);
+      setView({ w: gesture.view.w, x: gesture.view.x - (pts[0].x - gesture.x) * unit, y: gesture.view.y - (pts[0].y - gesture.y) * unit });
+    } else if (pts.length >= 2) {
+      const span = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const w = clamp(gesture.view.w * gesture.span / span, MIN_W, BASE.w);
+      const unit = w / (gesture.rect.width || 1);
+      const midX = (pts[0].x + pts[1].x) / 2 - gesture.rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - gesture.rect.top;
+      setView({ w, x: gesture.anchor.x - midX * unit, y: gesture.anchor.y - midY * unit });
+    }
+  });
+  const endPointer = (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) svg.classList.remove("dragging");
+    startGesture();
+  };
+  svg.addEventListener("pointerup", endPointer);
+  svg.addEventListener("pointercancel", endPointer);
+  svg.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") $("coord").textContent = "Ø 70 mm"; });
+
+  if ("ResizeObserver" in window) new ResizeObserver(() => { drawScale(); drawOverlay(); }).observe(svg);
+
+  // ---- enlarge pictures -----------------------------------------------------------------
+  const lightbox = $("lightbox"), lightboxImg = $("lightbox-img");
+  document.querySelectorAll(".plate").forEach((plate) => {
+    plate.addEventListener("click", () => {
+      const img = plate.querySelector("img");
+      lightboxImg.src = img.src;
+      lightboxImg.alt = img.alt;
+      if (typeof lightbox.showModal === "function") lightbox.showModal();
+    });
+  });
+  $("lightbox-close").addEventListener("click", () => lightbox.close());
+  lightbox.addEventListener("click", (event) => { if (event.target === lightbox) lightbox.close(); });
+
+  arrange("component");
+  render();
+})();
+</script>

@@ -1,0 +1,9 @@
+#VRML V2.0 utf8
+# AirPuck envelope model, millimetre-true outer dimensions
+Transform {
+  translation 0.0000 0.5118 1.0236
+  children [ Shape {
+    appearance Appearance { material Material { diffuseColor 0.92 0.92 0.88 specularColor 0.3 0.3 0.3 shininess 0.3 } }
+    geometry Box { size 4.1339 1.4567 2.0472 }
+  } ]
+}
