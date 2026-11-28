@@ -6,6 +6,7 @@
   board-perspective.png     3D render, angled view of the component side
   enclosure-*.png           copies of the previews written by mech/enclosure.py
   screens.png               the firmware's screen layouts, from the host tests' framebuffer dumps
+  schematic.png             the schematic sheet, rendered from mfg/airpuck-revB-schematic.pdf
 
 Run mech/enclosure.py and `make` in fw/test/host first.
 """
@@ -15,6 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import pypdfium2 as pdfium
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +73,16 @@ def screens() -> None:
     print(f"screens.png: {sheet.size}")
 
 
+def schematic() -> None:
+    pdf = ROOT / "mfg" / "airpuck-revB-schematic.pdf"
+    if not pdf.exists():
+        raise SystemExit(f"{pdf} missing: run hw/gen/make_fab.py first")
+    page = pdfium.PdfDocument(str(pdf))[0]
+    image = page.render(scale=2.0).to_pil().convert("L").quantize(32)   # about 2400 px wide, small file
+    image.save(OUT / "schematic.png", optimize=True)
+    print(f"schematic.png: {image.size}")
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     render("board-component-side.png", "--side", "top")
@@ -79,6 +91,7 @@ def main() -> int:
            width=1568, height=1064)
     enclosure()
     screens()
+    schematic()
     return 0
 
 

@@ -1,11 +1,16 @@
 # AirPuck
 
+[![host tests](https://github.com/LoganJarrin/airpuck/actions/workflows/host-tests.yml/badge.svg)](https://github.com/LoganJarrin/airpuck/actions/workflows/host-tests.yml)
+
+![AirPuck circuit board, component side](docs/images/board-perspective.png)
+
 A battery-powered indoor air-quality monitor in a 76 mm desktop puck: CO2, temperature,
 humidity, air pressure and PM2.5 on an e-paper display, reported over Bluetooth LE and Wi-Fi,
 charged over USB-C. The temperature sensor sits on a slotted arm of the board in its own vented
 chamber, and a second precise thermometer measures the heat that still reaches it, so the
-reading is corrected for the electronics' own warmth instead of with a fixed guess. This repository takes it from specification to an order-ready JLCPCB package, a
-printable enclosure and firmware.
+reading is corrected for the electronics' own warmth instead of with a fixed guess. This
+repository takes it from specification to an order-ready JLCPCB package, a printable enclosure
+and firmware.
 
 | | |
 | --- | --- |
@@ -70,11 +75,20 @@ tools/build_firmware.sh install          # ESP-IDF, only to rebuild the firmware
 
 ## What it looks like
 
-| Board, component side | Enclosure section | Display |
+| Component side | Display side | Enclosure |
 | --- | --- | --- |
-| ![board](docs/images/board-perspective.png) | ![section](docs/images/enclosure-section.png) | ![screens](docs/images/screens.png) |
+| ![component side](docs/images/board-component-side.png) | ![display side](docs/images/board-display-side.png) | ![enclosure section](docs/images/enclosure-section.png) |
 
-More views are in `docs/images/` and `mech/out/`.
+The e-paper screens, as drawn by the firmware:
+
+![screen layouts](docs/images/screens.png)
+
+The schematic (full resolution in `mfg/airpuck-revB-schematic.pdf`):
+
+![schematic](docs/images/schematic.png)
+
+For an interactive view of the board, with layers, both sides, zoom and a part finder, open
+`docs/board-viewer.html` in a browser.
 
 ## Status
 

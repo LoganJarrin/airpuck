@@ -328,15 +328,15 @@ def accuracy(d: Design, ox: float, oy: float) -> None:
            "flowing along the arm, which firmware removes. Its centre pad is left unsoldered (datasheet).\n"
            "R25 / R26 only rename the arm's supply nets so they route as thin, poorly conducting traces.")
     d.r((ox + 7.62, oy + 34.29), "10", "+3V3", "SHT_VDD")
-    s.flag((ox + 15.24, oy + 44.45), "SHT_VDD")
+    s.flag((ox + 15.24, oy + 46.99), "SHT_VDD")     # below R25's label, so the two texts do not overlap
     d.r((ox + 38.1, oy + 34.29), "0", "SHT_GND", "GND")
-    s.flag((ox + 45.72, oy + 24.13), "SHT_GND")
-    u8 = s.part("Sensor_Pressure:BMP280", d.ref("U"), (ox + 86.36, oy + 34.29), value="DPS368XTSA1",
+    s.flag((ox + 45.72, oy + 19.05), "SHT_GND")
+    u8 = s.part("Sensor_Pressure:BMP280", d.ref("U"), (ox + 86.36, oy + 29.21), value="DPS368XTSA1",
                 lcsc="C3232508", mpn="DPS368XTSA1")
     s.connect(u8, "VDD", "+3V3")
-    s.connect(u8, "VDDIO", "+3V3")
+    s.connect(u8, "VDDIO", "+3V3", length=7.62)    # staggered: the two pins are only 2.54 mm apart
     s.connect(u8, "1", "GND")
-    s.connect(u8, "7", "GND")
+    s.connect(u8, "7", "GND", length=7.62)
     s.connect(u8, "CSB", "+3V3")           # high = I2C
     s.connect(u8, "SDI", "I2C_SDA")
     s.connect(u8, "SCK", "I2C_SCL")
