@@ -56,7 +56,9 @@ menu "AirPuck"
         string "Default MQTT broker URI"
         default ""
         help
-            For example mqtt://user:password@192.168.1.10:1883. Leave empty to set it during
+            For example mqtts://user:password@broker.example:8883 (TLS, checked against the
+            public CA bundle). mqtt:// also works for a broker on the local network, but sends
+            the password and readings unencrypted. Leave empty to set it during
             BLE provisioning (custom endpoint "mqtt") instead.
 
     config AIRPUCK_PROV_POP

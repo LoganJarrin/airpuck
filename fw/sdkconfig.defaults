@@ -22,3 +22,9 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
 CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y
+
+# TLS 1.3 for the MQTT connection (TLS 1.2 stays available for older brokers); a prerequisite for
+# hybrid post-quantum key exchange once mbedTLS supports it. Provisioning security 0 (no encryption)
+# is never used, so it is not compiled in.
+CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y
+CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_0=n

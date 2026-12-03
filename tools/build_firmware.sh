@@ -20,6 +20,13 @@ install)
         git clone --depth 1 --branch v5.5.6 --recurse-submodules --shallow-submodules \
             https://github.com/espressif/esp-idf.git "$IDF_PATH"
     fi
+    # the tag must still point at the commit this firmware was built and checked with
+    IDF_COMMIT=880a203ae603d08a94d06aa01e0d6761958e5e9e
+    actual="$(git -C "$IDF_PATH" rev-parse HEAD)"
+    if [ "$actual" != "$IDF_COMMIT" ]; then
+        echo "ESP-IDF v5.5.6 is at $actual, expected $IDF_COMMIT: refusing to build" >&2
+        exit 1
+    fi
     "$IDF_PATH/install.sh" esp32c6
     python3 "$IDF_PATH/tools/idf_tools.py" install ninja
     rm -rf "$IDF_TOOLS_PATH/dist"          # downloaded archives are not needed once unpacked

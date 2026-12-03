@@ -53,7 +53,7 @@ Settings are under `idf.py menuconfig` → *AirPuck*:
 | `AIRPUCK_FRESH_AIR_PPM` | 425 | outdoor CO2 reference for self-calibration and the 10-s calibration |
 | `AIRPUCK_STAY_AWAKE_ON_USB` | off | development only: stay awake on USB so the console stays up (adds heat) |
 | `AIRPUCK_EPD_ROTATION` | 0 | turn the screen by 90/180/270° if it comes up rotated |
-| `AIRPUCK_MQTT_URI` | empty | default broker, e.g. `mqtt://user:pass@192.168.1.10:1883` |
+| `AIRPUCK_MQTT_URI` | empty | default broker, e.g. `mqtts://user:pass@broker.example:8883`. Prefer `mqtts://`: `mqtt://` sends the password and readings unencrypted |
 | `AIRPUCK_PROV_POP` | empty | fixed setup PIN; empty means each device makes up its own 8-digit PIN and shows it on the setup screen |
 
 ## Host tests

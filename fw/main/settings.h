@@ -10,7 +10,7 @@
 #define SETTINGS_URI_MAX 128
 
 typedef struct {
-    char mqtt_uri[SETTINGS_URI_MAX];   /* e.g. mqtt://user:pass@192.168.1.10:1883 ; empty = off */
+    char mqtt_uri[SETTINGS_URI_MAX];   /* e.g. mqtts://user:pass@host:8883 ; empty = off */
     schedule_config_t schedule;
     int16_t temp_offset_centi;         /* fine trim, subtracted after the heat-flow correction */
     uint16_t fresh_air_ppm;            /* outdoor CO2 reference for self- and forced calibration */
