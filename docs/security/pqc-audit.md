@@ -34,7 +34,7 @@ the system "quantum-safe".
 | Firmware integrity | `fw/sdkconfig` (`SECURE_BOOT` off), `fw/partitions.csv` (no OTA) | none | decision pending | The ESP32-C6 boot ROM supports only RSA-3072 or ECDSA secure boot; eFuse key digests are permanent |
 | Host downloads | `tools/jlc.py`, `tools/fetch_libs.py` | Python with OpenSSL 3.0.15 | P2 | No X25519MLKEM768 (needs OpenSSL 3.5+); public data only |
 | Toolchain downloads | `tools/install_router.sh`, `tools/build_firmware.sh` | curl/git with LibreSSL; SHA-256 pinned | P2 | Downloads are checked against pinned SHA-256 digests and an ESP-IDF commit hash |
-| git / GitHub | HTTPS remote, `gh` OAuth token | Apple git/curl TLS | P2 | Long-lived but revocable bearer token |
+| git / GitHub | SSH remote (`ssh.github.com:443`), Ed25519 user key | OpenSSH 10.6, key exchange mlkem768x25519-sha256 (verified 2026-12-03) | none (transport) | Hybrid post-quantum key exchange protects recorded sessions; the Ed25519 authentication key is classical but only matters live. The `gh` CLI still uses HTTPS with an OAuth token |
 | CI | `.github/workflows/host-tests.yml` | read-only token, no secrets | none | `actions/checkout` pinned by tag, not commit |
 | Releases | GitHub releases | `SHA256SUMS` attached | none | Hash-based integrity check for every release file |
 
@@ -81,4 +81,4 @@ the system "quantum-safe".
   secure boot?
 - Home Assistant / Mosquitto host: OpenSSL 3.5 or newer with X25519MLKEM768 enabled?
 - Router: WPA3-SAE or WPA2-PSK, and current firmware?
-- GitHub: hybrid post-quantum TLS on HTTPS and git, and token lifetime policy.
+- GitHub: hybrid post-quantum TLS on HTTPS (git already negotiates ML-KEM over SSH), and token lifetime policy.
