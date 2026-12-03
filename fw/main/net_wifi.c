@@ -4,6 +4,7 @@
 
 #include "esp_check.h"
 #include "esp_crt_bundle.h"
+#include "esp_tls.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -20,6 +21,7 @@ static const char *TAG = "net";
 #define BIT_WIFI_FAILED  BIT1
 #define BIT_MQTT_UP      BIT2
 #define BIT_MQTT_FAILED  BIT3
+#define BIT_OTA_OFFER    BIT4
 
 #define WIFI_RETRIES     2
 
@@ -27,7 +29,10 @@ static EventGroupHandle_t s_events;
 static bool s_wifi_started;
 static bool s_connecting;
 static int s_retries;
-static atomic_int s_unacked;            /* raised by this task, lowered by the MQTT task */
+static atomic_int s_unacked;
+static ota_offer_t *s_offer;                  /* where an update offer is stored while listening */
+static char s_offer_text[OTA_URL_MAX + 80];
+#define OTA_LISTEN_MS 1500            /* raised by this task, lowered by the MQTT task */
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -104,6 +109,18 @@ static void on_mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *da
     case MQTT_EVENT_PUBLISHED:
         atomic_fetch_sub(&s_unacked, 1);
         break;
+    case MQTT_EVENT_DATA: {
+        esp_mqtt_event_handle_t event = data;
+        if (s_offer != NULL && event->current_data_offset == 0 && event->data_len == event->total_data_len &&
+            event->data_len < (int)sizeof(s_offer_text)) {
+            memcpy(s_offer_text, event->data, event->data_len);
+            s_offer_text[event->data_len] = '\0';
+            if (ota_offer_parse(s_offer_text, s_offer)) {
+                xEventGroupSetBits(s_events, BIT_OTA_OFFER);
+            }
+        }
+        break;
+    }
     case MQTT_EVENT_ERROR:
     case MQTT_EVENT_DISCONNECTED:
         xEventGroupSetBits(s_events, BIT_MQTT_FAILED);
@@ -136,15 +153,26 @@ static void announce_sensor(esp_mqtt_client_handle_t client, const char *id, con
     publish(client, topic, payload, true);
 }
 
-esp_err_t net_mqtt_report(const char *uri, const airpuck_readings_t *r, bool announce)
+esp_err_t net_mqtt_report(const settings_t *settings, const airpuck_readings_t *r, bool announce,
+                          ota_offer_t *offer, bool *offer_found)
 {
-    if (uri == NULL || uri[0] == '\0') {
+    const char *uri = settings->mqtt_uri;
+    if (offer_found) {
+        *offer_found = false;
+    }
+    if (uri[0] == '\0') {
         return ESP_ERR_NOT_FOUND;
     }
     const char *id = settings_device_id();
+    /* A pre-shared key (symmetric only, so nothing for a future quantum computer to break) replaces
+     * certificate checking; without one, the broker's certificate is checked against public CAs. */
+    static psk_hint_key_t psk;
+    bool use_psk = settings->psk_key_len > 0 && strncmp(uri, "mqtts://", 8) == 0;
+    psk = (psk_hint_key_t){.key = settings->psk_key, .key_size = settings->psk_key_len, .hint = settings->psk_identity};
     const esp_mqtt_client_config_t config = {
         .broker.address.uri = uri,
-        .broker.verification.crt_bundle_attach = esp_crt_bundle_attach,   /* mqtts:// with public CAs */
+        .broker.verification.crt_bundle_attach = use_psk ? NULL : esp_crt_bundle_attach,
+        .broker.verification.psk_hint_key = use_psk ? &psk : NULL,
         .network.timeout_ms = 4000,
     };
     esp_mqtt_client_handle_t client = esp_mqtt_client_init(&config);
@@ -198,6 +226,18 @@ esp_err_t net_mqtt_report(const char *uri, const airpuck_readings_t *r, bool ann
             vTaskDelay(pdMS_TO_TICKS(50));     /* QoS 1: wait for the broker's acknowledgements */
         }
         err = atomic_load(&s_unacked) > 0 ? ESP_ERR_TIMEOUT : ESP_OK;
+    }
+    if (err == ESP_OK && offer != NULL && offer_found != NULL) {
+        /* an update is offered as a retained message, so it arrives as soon as we subscribe */
+        char ota_topic[48];
+        snprintf(ota_topic, sizeof(ota_topic), "airpuck/%s/ota", id);
+        xEventGroupClearBits(s_events, BIT_OTA_OFFER);
+        s_offer = offer;
+        if (esp_mqtt_client_subscribe(client, ota_topic, 1) >= 0) {
+            EventBits_t bits = xEventGroupWaitBits(s_events, BIT_OTA_OFFER, pdTRUE, pdFALSE, pdMS_TO_TICKS(OTA_LISTEN_MS));
+            *offer_found = (bits & BIT_OTA_OFFER) != 0;
+        }
+        s_offer = NULL;
     }
     esp_mqtt_client_stop(client);
     esp_mqtt_client_destroy(client);

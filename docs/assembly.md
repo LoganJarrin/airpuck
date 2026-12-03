@@ -68,7 +68,7 @@ Test pads are on the display side, right of the glass (labels are next to the pa
 | First boot | Display shows `---` then CO2 after about 6 s. CO2 reads high for the first minutes. |
 | Battery fitted, USB removed | `BAT` 3.5–4.2 V, `SYS` about 50 mV lower, display keeps updating every 5 minutes. |
 | Tap USER | Fan runs for about 18 s (`5V` pad at 5.0–5.1 V), PM2.5 value appears, display flashes once (full refresh). |
-| Hold USER 3 s | Display shows the Wi-Fi setup screen. |
+| Hold USER 3 s | Display shows `WI-FI SETUP`; run `tools/provision.py` (see `fw/README.md`) and the device restarts with Wi-Fi set. |
 | Console line `tip ... root ... ->` | Every cycle the log shows the T/RH sensor (tip), the reference thermometer (root) and the corrected result. On battery after an hour the two raw readings should be within a few tenths of a degree. |
 | Console line `pressure` in the cycle summary | 950–1050 hPa near sea level; about 12 hPa lower per 100 m of altitude. |
 | Hold USER 10 s (outdoors or at an open window; not in the first 5 days after the board was made, while the CO2 sensor settles from soldering) | Display shows `CO2 CALIBRATION`, then after about 5 minutes `CO2 CALIBRATED` with the correction in ppm. |

@@ -122,7 +122,8 @@ void test_ui(void)
     /* every line the firmware shows on a message screen fits inside the border (centred, no wrap) */
     static const char *const message_lines[] = {
         "BATTERY EMPTY", "Connect USB-C to charge",
-        "WI-FI SETUP", "ESP BLE Provisioning app:", "AirPuck-ABCDEF", "PIN 99999999",
+        "WI-FI SETUP", "Connect USB and run", "tools/provision.py", "USB: provision.py",
+        "BLE: AirPuck-ABCDEF", "PIN 99999999", "UPDATING", "Do not unplug USB",
         "CO2 CALIBRATION", "Outdoors or by a window", "Takes 5 minutes", "Reference 600 ppm",
         "CO2 CALIBRATED", "Corrected by -32768 ppm",
         "NOT OUTDOOR AIR", "Read 65535 ppm", "Go outdoors or open a", "window wide, retry",

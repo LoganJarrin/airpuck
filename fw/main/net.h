@@ -4,8 +4,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "airpuck/command.h"
 #include "airpuck/readings.h"
 #include "esp_err.h"
+#include "settings.h"
 
 /* ---- Wi-Fi / MQTT ---------------------------------------------------------- */
 esp_err_t net_init(void);                       /* netif + event loop + Wi-Fi driver (radio off) */
@@ -13,8 +15,12 @@ bool net_wifi_configured(void);                 /* station credentials are store
 esp_err_t net_wifi_connect(uint32_t timeout_ms);
 void net_wifi_disconnect(void);
 
-/* Publishes one state message (and the Home Assistant discovery records when `announce`). */
-esp_err_t net_mqtt_report(const char *uri, const airpuck_readings_t *r, bool announce);
+/* Publishes one state message (and the Home Assistant discovery records when `announce`). With a
+ * pre-shared key in `settings`, an mqtts:// connection uses it instead of certificates. When
+ * `offer` is not NULL, also waits briefly for a retained update offer on airpuck/<id>/ota and sets
+ * *offer_found if a valid one arrived. */
+esp_err_t net_mqtt_report(const settings_t *settings, const airpuck_readings_t *r, bool announce,
+                          ota_offer_t *offer, bool *offer_found);
 
 /* ---- BLE --------------------------------------------------------------------- */
 /* Broadcasts the readings as a BTHome v2 advertisement until ble_broadcast_stop(). */

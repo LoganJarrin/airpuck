@@ -57,6 +57,15 @@ void settings_load(settings_t *out)
     if (nvs_get_u16(nvs, "fresh_ppm", &value) == ESP_OK) {
         out->fresh_air_ppm = scd4x_fresh_air_ppm(value);
     }
+    length = sizeof(out->psk_identity);
+    size_t key_len = sizeof(out->psk_key);
+    if (nvs_get_str(nvs, "psk_id", out->psk_identity, &length) == ESP_OK &&
+        nvs_get_blob(nvs, "psk_key", out->psk_key, &key_len) == ESP_OK) {
+        out->psk_key_len = key_len;
+    } else {
+        out->psk_identity[0] = '\0';
+        out->psk_key_len = 0;
+    }
     if (nvs_get_u16(nvs, "arm_k_milli", &value) == ESP_OK) {
         out->arm_k = thermal_sanitize_k((float)value / 1000.0f);
     }
@@ -93,6 +102,76 @@ esp_err_t settings_save_arm_k(float k)
         return err;
     }
     err = nvs_set_u16(nvs, "arm_k_milli", (uint16_t)lroundf(k * 1000.0f));
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    return err;
+}
+
+esp_err_t settings_save_psk(const char *identity, const uint8_t *key, size_t key_len)
+{
+    if (key_len > SETTINGS_PSK_KEY_MAX || strlen(identity) > SETTINGS_PSK_ID_MAX) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (key_len == 0) {
+        nvs_erase_key(nvs, "psk_id");
+        nvs_erase_key(nvs, "psk_key");
+    } else {
+        err = nvs_set_str(nvs, "psk_id", identity);
+        if (err == ESP_OK) {
+            err = nvs_set_blob(nvs, "psk_key", key, key_len);
+        }
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    return err;
+}
+
+bool settings_ota_should_try(const uint8_t sha256[32])
+{
+    nvs_handle_t nvs;
+    if (nvs_open(NAMESPACE, NVS_READWRITE, &nvs) != ESP_OK) {
+        return false;
+    }
+    uint8_t stored[33];
+    size_t length = 32;
+    bool finished = nvs_get_blob(nvs, "ota_seen", stored, &length) == ESP_OK && length == 32 &&
+                    memcmp(stored, sha256, 32) == 0;
+    bool go = false;
+    if (!finished) {
+        length = sizeof(stored);
+        uint8_t tries = 0;
+        if (nvs_get_blob(nvs, "ota_try", stored, &length) == ESP_OK && length == sizeof(stored) &&
+            memcmp(stored, sha256, 32) == 0) {
+            tries = stored[32];
+        }
+        go = tries < SETTINGS_OTA_TRIES;
+        if (go) {
+            memcpy(stored, sha256, 32);
+            stored[32] = (uint8_t)(tries + 1);
+            go = nvs_set_blob(nvs, "ota_try", stored, sizeof(stored)) == ESP_OK && nvs_commit(nvs) == ESP_OK;
+        }
+    }
+    nvs_close(nvs);
+    return go;
+}
+
+esp_err_t settings_save_ota_seen(const uint8_t sha256[32])
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_blob(nvs, "ota_seen", sha256, 32);
     if (err == ESP_OK) {
         err = nvs_commit(nvs);
     }
