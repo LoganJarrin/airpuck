@@ -28,3 +28,20 @@ CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y
 # is never used, so it is not compiled in.
 CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_0=n
+
+# Over-the-air updates: two app slots, and a new image rolls back unless it confirms itself
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Stored settings and Wi-Fi credentials are encrypted (XTS-AES). The key is derived from a random
+# HMAC key that the firmware burns into eFuse key block 5 on first boot: permanent, and it leaves
+# blocks 0-4 free (for example for secure boot later).
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y
+CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID=5
+
+# TLS pre-shared keys for a broker you run yourself (symmetric: nothing for a quantum computer to break)
+CONFIG_ESP_TLS_PSK_VERIFICATION=y
+
+# The main task runs the HTTPS download of an update (TLS handshake plus certificate checks);
+# Espressif's OTA examples use 8 KB
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

@@ -61,6 +61,23 @@ menu "AirPuck"
             the password and readings unencrypted. Leave empty to set it during
             BLE provisioning (custom endpoint "mqtt") instead.
 
+    config AIRPUCK_PROV_BLE
+        bool "Also allow Wi-Fi setup over Bluetooth"
+        default n
+        help
+            Off by default: Wi-Fi setup then happens only over the USB cable (tools/provision.py),
+            so the password never crosses the radio. Bluetooth setup uses X25519 key exchange,
+            which a future quantum computer could break on a recorded session.
+
+    config AIRPUCK_OTA
+        bool "Accept over-the-air updates offered over MQTT"
+        default y
+        help
+            While on USB power, the device listens for a retained message on
+            airpuck/<id>/ota containing "<https-url> <sha256>", downloads the image over HTTPS
+            and installs it only if its SHA-256 matches. The new image rolls back on its own
+            unless it completes a measurement cycle.
+
     config AIRPUCK_PROV_POP
         string "Fixed provisioning PIN (proof of possession); empty = random per device"
         default ""

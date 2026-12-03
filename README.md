@@ -98,7 +98,7 @@ For an interactive view of the board, with layers, both sides, zoom and a part f
 | Board DRC incl. schematic parity | 0 errors; 36 warnings: thin ground-pour slivers (checked: no pad depends on one) and silkscreen near the edge |
 | JLCPCB stock, all 41 BOM lines (2026-11-27) | in stock; parts about $40 per board |
 | Enclosure fit check against board, sensors, battery, display | 0 clashes |
-| Firmware | builds for ESP32-C6 with no warnings (ESP-IDF 5.5.6); 462 host unit checks pass |
+| Firmware | builds for ESP32-C6 with no warnings (ESP-IDF 5.5.6); 523 host unit checks pass |
 | Firmware review | independent read against the datasheets; all findings fixed (see `docs/design-notes.md`) |
 
 

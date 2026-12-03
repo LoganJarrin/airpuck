@@ -14,6 +14,7 @@ void test_dps368(void);
 void test_tmp117(void);
 void test_calibration(void);
 void test_bthome_extra(void);
+void test_command(void);
 #ifdef WITH_UI
 void test_ui(void);
 #endif
@@ -38,6 +39,7 @@ int main(void)
     RUN(test_tmp117);
     RUN(test_calibration);
     RUN(test_bthome_extra);
+    RUN(test_command);
 #ifdef WITH_UI
     RUN(test_ui);
 #endif

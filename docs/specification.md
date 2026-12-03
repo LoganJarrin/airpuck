@@ -18,7 +18,7 @@ fitted.
 | Wi-Fi and Bluetooth, PCB antenna | Espressif ESP32-C6-MINI-1 module (Wi-Fi 6 2.4 GHz, BLE 5, on-module PCB antenna, pre-certified); the antenna end overhangs a notch in the board |
 | Four-layer PCB, JLCPCB assembly | 70 mm round board, signal / ground / 3V3 / signal, every assembled part from the JLCPCB library with its LCSC number in the schematic |
 | 3D-printable enclosure | Three FDM parts (base, battery tray, lid), no supports, four M2 screws, snap-on lid |
-| Firmware | ESP-IDF application: duty-cycled measurement, BTHome v2 BLE broadcast, MQTT with Home Assistant discovery, BLE provisioning |
+| Firmware | ESP-IDF application: duty-cycled measurement, BTHome v2 BLE broadcast, MQTT with Home Assistant discovery, setup over the USB cable, over-the-air updates with rollback, encrypted settings storage |
 
 ## 2. Key figures
 
@@ -126,9 +126,11 @@ components facing down → battery on a printed tray → SPS30 on the enclosure 
 6. Deep sleep until the next cycle, on USB as on battery. (A development option keeps it awake
    on USB so the serial console stays connected.)
 
-Wi-Fi is set up by holding the USER button for 3 s and using Espressif's "ESP BLE Provisioning"
-phone app; the display shows the device name and PIN. The MQTT broker address is a build-time
-default or can be sent to the provisioning endpoint `mqtt`. Holding the button for 10 s starts the
+Wi-Fi and the MQTT broker are set up by holding the USER button for 3 s and running
+`tools/provision.py` on a computer connected by USB, so no credentials cross the radio (Bluetooth
+setup with a phone app is a build option). Settings and Wi-Fi credentials are stored encrypted.
+Updates can be offered over MQTT and are installed only when their SHA-256 matches; a new image
+that fails to complete a cycle rolls back. Holding the button for 10 s starts the
 outdoor CO2 calibration (section 7). If the readings it takes are far above outdoor air (an
 occupied room), it refuses and says so instead of calibrating to the wrong level.
 

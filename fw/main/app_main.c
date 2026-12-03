@@ -22,12 +22,25 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net.h"
+#include "ota.h"
 #include "power.h"
 #include "sdkconfig.h"
 #include "sensors.h"
 #include "settings.h"
+#include "usb_setup.h"
 
 static const char *TAG = "airpuck";
+
+#ifdef CONFIG_AIRPUCK_PROV_BLE
+#define SETUP_OVER_BLE 1
+#else
+#define SETUP_OVER_BLE 0                   /* default: setup over the USB cable only, nothing over the air */
+#endif
+#ifdef CONFIG_AIRPUCK_OTA
+#define OTA_ENABLED 1
+#else
+#define OTA_ENABLED 0
+#endif
 
 #ifdef CONFIG_AIRPUCK_STAY_AWAKE_ON_USB
 #define STAY_AWAKE_ON_USB 1
@@ -203,16 +216,32 @@ static void measure(const schedule_plan_t *plan, airpuck_readings_t *r)
     }
 }
 
+static void usb_setup_task(void *arg)
+{
+    if (usb_setup_run(SETUP_TIMEOUT_S) == ESP_OK) {
+        esp_restart();                     /* DONE from the host tool: come back up with the new settings */
+    }
+    vTaskDelete(NULL);
+}
+
 static void run_setup_mode(void)
 {
-    char name[20], line[32];
-    const char *pop = settings_provisioning_pin();
-    snprintf(name, sizeof(name), "AirPuck-%s", settings_device_id());
-    snprintf(line, sizeof(line), "PIN %s", pop);
-    ui_render_message(&s_frame, "WI-FI SETUP", "ESP BLE Provisioning app:", name, line);
-    show(true);
-    esp_err_t err = provisioning_run(name, pop, SETUP_TIMEOUT_S);
-    ESP_LOGI(TAG, "provisioning: %s", esp_err_to_name(err));
+    esp_err_t err;
+    if (SETUP_OVER_BLE) {
+        char name[20], line[32];
+        const char *pop = settings_provisioning_pin();
+        snprintf(name, sizeof(name), "BLE: AirPuck-%s", settings_device_id());
+        snprintf(line, sizeof(line), "PIN %s", pop);
+        ui_render_message(&s_frame, "WI-FI SETUP", "USB: provision.py", name, line);
+        show(true);
+        xTaskCreate(usb_setup_task, "usb_setup", 4096, NULL, 5, NULL);   /* the cable works too */
+        err = provisioning_run(name + 5, pop, SETUP_TIMEOUT_S);
+    } else {
+        ui_render_message(&s_frame, "WI-FI SETUP", "Connect USB and run", "tools/provision.py", NULL);
+        show(true);
+        err = usb_setup_run(SETUP_TIMEOUT_S);
+    }
+    ESP_LOGI(TAG, "setup: %s", esp_err_to_name(err));
     s_keep.announced = false;
     s_keep.screen_valid = false;
     esp_restart();                         /* come back up cleanly with the new settings */
@@ -257,6 +286,28 @@ static void run_co2_calibration(void)
     s_keep.screen_valid = false;           /* the next cycle redraws everything */
 }
 
+/* Downloads and installs an offered update; restarts into it on success. An offer is finished once
+ * installed or rejected for a hash mismatch; network failures are retried on later cycles, at most
+ * SETTINGS_OTA_TRIES times. */
+static void install_update(const ota_offer_t *offer)
+{
+    if (ota_running_image_pending() || !settings_ota_should_try(offer->sha256)) {
+        return;
+    }
+    ui_render_message(&s_frame, "UPDATING", "Do not unplug USB", NULL, NULL);
+    show(true);
+    esp_err_t err = ota_apply(offer);
+    if (err == ESP_OK || err == ESP_ERR_INVALID_CRC) {
+        settings_save_ota_seen(offer->sha256);
+    }
+    if (err == ESP_OK) {
+        s_keep.screen_valid = false;
+        esp_restart();
+    }
+    ESP_LOGW(TAG, "update not installed: %s", esp_err_to_name(err));
+    s_keep.screen_valid = false;           /* redraw the readings over the message */
+}
+
 static void low_battery_shutdown(void)
 {
     ui_render_message(&s_frame, "BATTERY EMPTY", "Connect USB-C to charge", NULL, NULL);
@@ -289,9 +340,18 @@ static uint32_t run_cycle(wake_reason_t reason)
     ble_broadcast_stop();
 
     if (plan.report_wifi) {
+        static ota_offer_t offer;
+        bool offer_found = false;
+        /* updates only on USB power, and only over an encrypted, authenticated broker connection:
+         * whoever can publish to the offer topic can install firmware */
+        bool listen = OTA_ENABLED && r->usb_power && strncmp(s_settings.mqtt_uri, "mqtts://", 8) == 0;
         s_keep.wifi_ok = net_wifi_connect(10000) == ESP_OK &&
-                         net_mqtt_report(s_settings.mqtt_uri, r, !s_keep.announced) == ESP_OK;
+                         net_mqtt_report(&s_settings, r, !s_keep.announced, listen ? &offer : NULL,
+                                         listen ? &offer_found : NULL) == ESP_OK;
         s_keep.announced = s_keep.announced || s_keep.wifi_ok;
+        if (offer_found) {
+            install_update(&offer);
+        }
         net_wifi_disconnect();
     }
     s_keep.cycle++;
@@ -353,6 +413,7 @@ void app_main(void)
             }
         }
         uint32_t sleep_seconds = run_cycle(reason);
+        ota_confirm_running_image();       /* a completed cycle keeps a freshly installed update */
         bool usb = power_usb_present();
         if (!usb || !STAY_AWAKE_ON_USB) {
             epd_hold_pins();
